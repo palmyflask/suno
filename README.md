@@ -7,9 +7,8 @@ Website: https://palmyflask.github.io/suno/
 Create songs from a prompt + lyrics, pick Texas country, red dirt, trap and more, save to a browser library.
 
 ## Download
-- Stable: https://github.com/palmyflask/suno/releases/tag/v0.1.0
-- Beta: https://github.com/palmyflask/suno/releases/tag/v0.1.0-beta.1
-- Alpha: https://github.com/palmyflask/suno/releases/tag/v0.1.0-alpha.1
+Alpha, beta and stable desktop builds are being built now and are not released yet.
+Check releases: https://github.com/palmyflask/suno/releases
 
 Windows .exe, macOS .dmg/.zip, Linux AppImage/.deb/.tar.gz. Installers are unsigned.
 
