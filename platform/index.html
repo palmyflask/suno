@@ -1,0 +1,25 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>API Platform | Suno Studio</title><link rel="stylesheet" href="../css/style.css"></head><body>
+<header class="nav"><a class="logo" href="../index.html">♪ Suno Studio</a><nav class="links"><a href="../index.html">Home</a><a href="../pages/create.html">Create</a><a href="../pages/download.html">Download</a><a href="https://github.com/palmyflask/suno">GitHub</a></nav></header>
+<main class="wrap"><p class="tag">API PLATFORM</p><h1>Get your API key</h1>
+<p>Create a Suno Studio API key for your own app. Keep it secret — never put it in GitHub or chat.</p>
+<section class="panel"><label>Key name<input id="name" placeholder="My app"></label>
+<button class="btn" id="create">Create API key</button>
+<p id="out"></p></section>
+<section class="panel"><h2>Use it</h2><pre>POST /generate
+Authorization: Bearer YOUR_KEY
+{"title":"My song","prompt":"Texas country","style":"Texas country"}</pre>
+<p>Keys are generated in your browser. Server validation runs through the Cloudflare Worker when MUSIC_API_URL/KEY secrets are set.</p></section>
+</main><footer><span>Suno Studio — Jayden Imel, Palmy Flask Business</span><span><a href="mailto:palmyflask@outlook.com">palmyflask@outlook.com</a></span></footer>
+<script>
+document.getElementById("create").onclick=async()=>{
+ const name=document.getElementById("name").value||"My app";
+ const bytes=crypto.getRandomValues(new Uint8Array(24));
+ const key="suno_"+[...bytes].map(b=>b.toString(16).padStart(2,"0")).join("");
+ const hash=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(key));
+ const hashHex=[...new Uint8Array(hash)].map(b=>b.toString(16).padStart(2,"0")).join("");
+ const keys=JSON.parse(localStorage.getItem("sunoApiKeys")||"[]");
+ keys.push({name,hash:hashHex,createdAt:new Date().toISOString()});
+ localStorage.setItem("sunoApiKeys",JSON.stringify(keys));
+ document.getElementById("out").innerHTML="<strong>Copy now, shown once:</strong><br><code>"+key+"</code>";
+};
+</script></body></html>
