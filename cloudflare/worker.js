@@ -1,13 +1,17 @@
-// Suno Studio song generation preview Worker.
+// Suno Studio song generation Worker (Gemini/Cloudflare plan).
 // Suno Studio by Jayden Imel, Palmy Flask Business. Contact: palmyflask@outlook.com
-// Secrets (for a future real music API) belong in Cloudflare secret storage only:
+// Secrets belong in Cloudflare secret storage only, never in this repo:
+//   npx wrangler secret put MUSIC_API_URL
 //   npx wrangler secret put MUSIC_API_KEY
-// Never commit API keys or passwords to this repository.
+// If both secrets are set, POST /generate forwards the JSON prompt to
+// MUSIC_API_URL with a Bearer key and streams the audio response back.
+// If they are not set, it returns an honest generated-preview job JSON.
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type'
+  'Access-Control-Allow-Headers': 'Content-Type',
+  'Access-Control-Expose-Headers': 'Content-Type, X-Suno-Real-Ai-Singing'
 };
 
 function json(body, status) {
@@ -16,7 +20,9 @@ function json(body, status) {
     headers: Object.assign({ 'Content-Type': 'application/json' }, CORS)
   });
 }
-
+function musicApiConfigured(env) {
+  return Boolean(env && env.MUSIC_API_URL && env.MUSIC_API_KEY);
+}
 function hashString(text) {
   let h = 2166136261 >>> 0;
   for (let i = 0; i < text.length; i++) {
@@ -25,7 +31,6 @@ function hashString(text) {
   }
   return h >>> 0;
 }
-
 const STYLES = {
   'Texas country': { bpm: 96, key: 'G major', chords: ['G', 'C', 'Em', 'D'] },
   'Red dirt': { bpm: 92, key: 'D major', chords: ['D', 'G', 'Bm', 'A'] },
@@ -41,29 +46,63 @@ export default {
     if (request.method === 'OPTIONS') return new Response(null, { headers: CORS });
 
     if (request.method === 'GET' && url.pathname === '/health') {
-      return json({ ok: true, service: 'suno-studio', realAiSinging: false,
-        message: 'Generated instrumental preview only. Real AI singing needs a music API connected through Cloudflare.' });
+      const configured = musicApiConfigured(env);
+      return json({ ok: true, service: 'suno-studio',
+        musicApiConfigured: configured, realAiSinging: configured,
+        message: configured
+          ? 'Music API is configured in Cloudflare secrets.'
+          : 'Generated instrumental preview only. Real AI singing needs MUSIC_API_URL and MUSIC_API_KEY set in Cloudflare.' });
     }
 
     if (request.method === 'POST' && url.pathname === '/generate') {
       let input;
       try { input = await request.json(); }
       catch (e) { return json({ error: 'Expected a JSON body.' }, 400); }
-      const title = String(input.title || 'Untitled song').slice(0, 120);
-      const prompt = String(input.prompt || '').slice(0, 1000);
-      const lyrics = String(input.lyrics || '').slice(0, 4000);
-      const style = STYLES[input.style] ? input.style : 'Texas country';
-      if (!prompt && !lyrics) return json({ error: 'Provide a prompt or lyrics.' }, 400);
-      const seed = hashString(title + '|' + prompt + '|' + lyrics + '|' + style);
-      const plan = STYLES[style];
-      // env.MUSIC_API_KEY is read from Cloudflare secrets when a real music
-      // API is connected. Until then this returns a real preview job plan
-      // that the website renders locally as a 12-second instrumental WAV.
+      const song = {
+        title: String(input.title || 'Untitled song').slice(0, 120),
+        prompt: String(input.prompt || '').slice(0, 1000),
+        lyrics: String(input.lyrics || '').slice(0, 4000),
+        style: STYLES[input.style] ? input.style : 'Texas country'
+      };
+      if (!song.prompt && !song.lyrics) {
+        return json({ error: 'Provide a prompt or lyrics.' }, 400);
+      }
+
+      if (musicApiConfigured(env)) {
+        let upstream;
+        try {
+          upstream = await fetch(env.MUSIC_API_URL, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Accept': 'audio/*',
+              'Authorization': 'Bearer ' + env.MUSIC_API_KEY
+            },
+            body: JSON.stringify(song)
+          });
+        } catch (e) {
+          return json({ error: 'Music API request failed.', realAiSinging: false }, 502);
+        }
+        if (!upstream.ok || !upstream.body) {
+          return json({ error: 'Music API returned an error.',
+            upstreamStatus: upstream.status, realAiSinging: false }, 502);
+        }
+        const headers = new Headers(CORS);
+        headers.set('Content-Type', upstream.headers.get('Content-Type') || 'audio/wav');
+        headers.set('X-Suno-Real-Ai-Singing', 'true');
+        const disposition = upstream.headers.get('Content-Disposition');
+        if (disposition) headers.set('Content-Disposition', disposition);
+        return new Response(upstream.body, { status: 200, headers: headers });
+      }
+
+      const seed = hashString(song.title + '|' + song.prompt + '|' + song.lyrics + '|' + song.style);
+      const plan = STYLES[song.style];
       return json({
         jobId: 'preview-' + seed.toString(16),
         status: 'preview-ready',
+        musicApiConfigured: false,
         realAiSinging: false,
-        title: title, style: style, seed: seed,
+        title: song.title, style: song.style, seed: seed,
         durationSeconds: 12, bpm: plan.bpm, key: plan.key, chords: plan.chords,
         message: 'Generated instrumental preview. Real AI singing needs a music API via Cloudflare.'
       }, 201);
