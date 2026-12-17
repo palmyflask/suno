@@ -1,0 +1,37 @@
+name: Build desktop release
+on:
+  push: {tags: ["v*"]}
+  workflow_dispatch:
+    inputs:
+      tag_name: {description: Release tag, required: true}
+      prerelease: {description: Prerelease, type: boolean, default: true}
+permissions: {contents: write}
+jobs:
+  build:
+    strategy: {fail-fast: false, matrix: {include: [{os: windows-latest, args: "--win nsis portable"}, {os: macos-15, args: "--mac dmg zip"}, {os: ubuntu-22.04, args: "--linux AppImage deb tar.gz"}]}}
+    runs-on: ${{ matrix.os }}
+    env: {CSC_IDENTITY_AUTO_DISCOVERY: "false"}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 20}
+      - run: npm install
+      - run: npx electron-builder ${{ matrix.args }} --publish never
+      - uses: actions/upload-artifact@v4
+        with: {name: installers-${{ matrix.os }}, path: "release/*", if-no-files-found: error}
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {path: artifacts, merge-multiple: true}
+      - name: Package website
+        run: zip -r artifacts/suno-website.zip index.html pages css js
+      - name: Publish release
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: |
+          TAG="${{ inputs.tag_name || github.ref_name }}"
+          PRE=""
+          if [ "${{ inputs.prerelease }}" = "true" ] || echo "$TAG" | grep -q "-"; then PRE="--prerelease"; fi
+          gh release create "$TAG" artifacts/* $PRE --title "Suno Studio $TAG" --notes "Unsigned desktop builds. Website: https://palmyflask.github.io/suno/" || gh release upload "$TAG" artifacts/* --clobber
