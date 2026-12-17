@@ -1,0 +1,14 @@
+# Suno Studio song generation preview Worker
+# Suno Studio by Jayden Imel, Palmy Flask Business. Contact: palmyflask@outlook.com
+# Deploy from this folder: npx wrangler deploy
+# Secrets belong in Cloudflare only, for example:
+#   npx wrangler secret put MUSIC_API_KEY
+# Never put API keys or passwords in this file or repository.
+
+name = "suno-studio"
+main = "worker.js"
+compatibility_date = "2025-01-01"
+workers_dev = true
+
+[vars]
+ENVIRONMENT = "production"
